@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Payment Compliance Simulator & Dashboard</title>
+    <style>
+        /* Styles de base pour l'interface professionnelle */
+        :root { --primary: #0056b3; --bg: #f4f7f6; --card: #ffffff; --text: #333333; --border: #dddddd; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: var(--bg); color: var(--text); margin: 0; padding: 20px; }
+        .container { max-width: 1200px; margin: 0 auto; }
+        header { text-align: center; margin-bottom: 30px; }
+        header h1 { color: var(--primary); margin: 0; }
+        .dashboard { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+        .card { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 20px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); }
+        .card.full-width { grid-column: 1 / -1; }
+        h2 { border-bottom: 2px solid var(--primary); padding-bottom: 10px; margin-top: 0; font-size: 1.2rem; }
+        .form-group { margin-bottom: 15px; }
+        label { display: block; margin-bottom: 5px; font-weight: 500; }
+        input, select { width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box; }
+        button { background: var(--primary); color: white; border: none; padding: 10px 15px; border-radius: 4px; cursor: pointer; font-weight: 500; margin-right: 10px; margin-top: 10px; }
+        button:hover { background: #004494; }
+        .output { background: #f8f9fa; border: 1px solid #ced4da; border-radius: 4px; padding: 15px; margin-top: 15px; min-height: 150px; overflow: auto; font-family: monospace; white-space: pre-wrap; font-size: 0.9rem; }
+        .status-success { border-color: #28a745; background: #e9f7ef; color: #155724; }
+        .status-error { border-color: #dc3545; background: #f8d7da; color: #721c24; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>Payment Compliance Simulator & Dashboard</h1>
+            <p>Interface de test pour la simulation monétique et la vérification de conformité</p>
+        </header>
+
+        <div class="dashboard">
+            <!-- Section Simulation -->
+            <div class="card">
+                <h2>🔄 Simulation de Transaction</h2>
+                <form id="simForm">
+                    <div class="form-group">
+                        <label for="scheme">Schéma de paiement</label>
+                        <select id="scheme" required>
+                            <option value="CB">CB</option>
+                            <option value="VISA">VISA</option>
+                            <option value="MC">Mastercard</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="pan">PAN (13-19 chiffres)</label>
+                        <input type="text" id="pan" placeholder="4111111111111111" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="amount">Montant</label>
+                        <input type="number" id="amount" step="0.01" value="150.00" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="currency">Devise</label>
+                        <input type="text" id="currency" value="EUR" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="step">Étape cible</label>
+                        <select id="step">
+                            <option value="authorization">Authorization</option>
+                            <option value="clearing">Clearing</option>
+                            <option value="settlement">Settlement</option>
+                        </select>
+                    </div>
+                    <button type="submit">Lancer la Simulation</button>
+                </form>
+                <div id="simOutput" class="output">En attente de requête...</div>
+            </div>
+
+            <!-- Section Conformité -->
+            <div class="card">
+                <h2>🛡️ Vérificateur de Conformité</h2>
+                <form id="compForm">
+                    <div class="form-group">
+                        <label for="compPanMasked">PAN Masqué</label>
+                        <input type="text" id="compPanMasked" value="411111****1111">
+                    </div>
+                    <div class="form-group">
+                        <label for="compAmount">Montant</label>
+                        <input type="number" id="compAmount" value="150.00">
+                    </div>
+                    <div class="form-group">
+                        <label for="compScheme">Schéma</label>
+                        <input type="text" id="compScheme" value="VISA">
+                    </div>
+                    <div class="form-group">
+                        <label>
+                            <input type="checkbox" id="scaAuth"> Authentification SCA/3DS validée
+                        </label>
+                    </div>
+                    <button type="submit">Vérifier la Conformité</button>
+                </form>
+                <div id="compOutput" class="output">En attente de requête...</div>
+            </div>
+
+            <!-- Section Artefacts PM -->
+            <div class="card full-width">
+                <h2>📊 Générateur d'Artefacts PM (Jira/Excel/Confluence)</h2>
+                <p>Exportez les User Stories, le Registre des Risques et le Planning Gantt au format JSON structuré.</p>
+                <button onclick="fetchPMArtifacts()">Générer et Exporter JSON</button>
+                <div id="pmOutput" class="output">En attente de requête...</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Fonction utilitaire pour formater et afficher les réponses JSON dans la console
+        function displayOutput(elementId, data, isError = false) {
+            const el = document.getElementById(elementId);
+            el.className = 'output ' + (isError ? 'status-error' : 'status-success');
+            el.textContent = JSON.stringify(data, null, 2);
+        }
+
+        // Gestionnaire de la soumission du formulaire de simulation
+        document.getElementById('simForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const payload = {
+                scheme: document.getElementById('scheme').value,
+                pan: document.getElementById('pan').value,
+                amount: parseFloat(document.getElementById('amount').value),
+                currency: document.getElementById('currency').value,
+                step: document.getElementById('step').value
+            };
+
+            try {
+                const response = await fetch('/api/v1/simulate', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const data = await response.json();
+                if (!response.ok) throw new Error(data.detail || 'Erreur serveur');
+                displayOutput('simOutput', data);
+            } catch (err) {
+                displayOutput('simOutput', { error: err.message }, true);
+            }
+        });
+
+        // Gestionnaire de la soumission du formulaire de conformité
+        document.getElementById('compForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const payload = {
+                transaction_id: 'TX-' + Date.now(),
+                pan_masked: document.getElementById('compPanMasked').value,
+                amount: parseFloat(document.getElementById('compAmount').value),
+                currency: 'EUR',
+                scheme: document.getElementById('compScheme').value.toUpperCase(),
+                sca_authenticated: document.getElementById('scaAuth').checked
+            };
+
+            try {
+                const response = await fetch('/api/v1/compliance/check', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const data = await response.json();
+                if (!response.ok) throw new Error(data.detail || 'Erreur serveur');
+                displayOutput('compOutput', data);
+            } catch (err) {
+                displayOutput('compOutput', { error: err.message }, true);
+            }
+        });
+
+        // Fonction de récupération et d'affichage des artefacts PM
+        async function fetchPMArtifacts() {
+            try {
+                const response = await fetch('/api/v1/pm/export');
+                const data = await response.json();
+                if (!response.ok) throw new Error(data.detail || 'Erreur serveur');
+                displayOutput('pmOutput', data);
+            } catch (err) {
+                displayOutput('pmOutput', { error: err.message }, true);
+            }
+        }
+    </script>
+</body>
+</html>
